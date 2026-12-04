@@ -96,7 +96,7 @@ object `package` extends Module:
       def munitVersion = "1.3.5"
 
   object js extends Shared with ScalaJSModule:
-    def scalaJSVersion = "1.22.0"
+    def scalaJSVersion = "1.23.0"
 
     object test extends ScalaJSTests with TestModule.Munit:
       def munitVersion = "1.3.5"

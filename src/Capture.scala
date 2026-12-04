@@ -1,6 +1,6 @@
 package halotukozak.regex
 
-import halotukozak.commons.Maybe
+import halotukozak.commons.{?>, Maybe}
 
 import scala.annotation.tailrec
 import scala.collection.mutable
@@ -71,8 +71,7 @@ final class CaptureMatcher private (
 
   /** Matches `input` from start to end. [[None]] if the pattern doesn't accept the whole string. */
   def matchWhole(input: CharSequence): Option[MatchResult] =
-    val registers = runToEnd(program, entry, acceptPc, numRegisters, input)
-    if registers == null then None else Some(MatchResult(registers, names))
+    Option(runToEnd(program, entry, acceptPc, numRegisters, input) ?> (MatchResult(_, names)))
 
   /**
    * Lets a `CaptureMatcher` be used as a pattern-match extractor - `case myMatcher(g1, g2) =>
@@ -295,8 +294,8 @@ object CaptureMatcher:
           case Inst.StartAssert(next) => if pos == 0 then go(next, registers)
           case Inst.Look(entry, lookAcceptPc, positive, next) =>
             val withCaptures = evalLookahead(program, entry, lookAcceptPc, input, pos, registers)
-            if positive then (if withCaptures != null then go(next, withCaptures))
-            else if withCaptures == null then go(next, registers)
+            if positive && withCaptures != null then go(next, withCaptures)
+            else if !positive && withCaptures == null then go(next, registers)
 
     starts.foreach(go)
     ClosureResult(charThreads.toVector, accepted)
