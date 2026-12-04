@@ -1,10 +1,10 @@
 package halotukozak.regex
 
+import halotukozak.commons.raise.{option, raise}
+
 import scala.annotation.{nowarn, tailrec}
 import scala.collection.immutable.ArraySeq
 import scala.quoted.*
-import scala.util.boundary
-import scala.util.boundary.*
 
 /**
  * Sorted, non-overlapping, merged ranges over Int code points.
@@ -171,13 +171,12 @@ object CharSet:
       '{ CharSet.of(ArraySeq(${ Varargs(rangeExprs) }*)) }
 
   given FromExpr[CharSet]:
-    private def fromRanges(exprs: Seq[Expr[Range]])(using Quotes): Option[CharSet] = boundary:
-      Some:
-        exprs.iterator
-          .map:
-            case Expr(range) => range
-            case _ => break(None)
-          .to(ArraySeq)
+    private def fromRanges(exprs: Seq[Expr[Range]])(using Quotes): Option[CharSet] = option:
+      exprs.iterator
+        .map:
+          case Expr(range) => range
+          case _ => raise()
+        .to(ArraySeq)
 
     override def unapply(s: Expr[CharSet])(using Quotes): Option[CharSet] = s match
       case '{ CharSet.of(ArraySeq(${ Varargs(rangeExprs) }*)) } => fromRanges(rangeExprs)
