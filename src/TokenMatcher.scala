@@ -1,10 +1,10 @@
 package halotukozak.regex
 
+import halotukozak.commons.raise.{either, raise}
+
 import scala.annotation.{nowarn, publicInBinary, tailrec}
 import scala.collection.immutable.{Queue, SortedSet}
 import scala.quoted.{Expr, Quotes, ToExpr, Varargs}
-import scala.util.boundary
-import scala.util.boundary.break
 
 /**
  * Compile-time counterpart to `regex"..."` (see [[Regex]]), but for a whole priority-ordered
@@ -258,7 +258,7 @@ object TokenMatcher:
       constructIn(List(pattern.underlying)).map(UnsupportedTokenConstruct(patternIndex, _))
 
   private def compile(patterns: Seq[Subset], maxStates: Int): Either[StateSpaceLimitExceeded, TokenMatcher] =
-    boundary:
+    either:
       val boundaries = SortedSet(0, CharSet.maxCodePoint + 1)
         .concat(patterns.iterator.flatMap(_.underlying.alphabetBoundaries))
         .init
@@ -269,8 +269,8 @@ object TokenMatcher:
       /**
        * Derives `state` across every alphabet partition, assigning a fresh id (via `ids`) to any
        * not-yet-seen resulting state. `discovered` lists those newly-seen states, in partition
-       * order, for the caller to enqueue for later exploration. `break`s out of the enclosing
-       * `compile` [[boundary]] the moment a discovery would push the visited-state count past
+       * order, for the caller to enqueue for later exploration. `raise`s out of the enclosing
+       * `compile` [[either]] the moment a discovery would push the visited-state count past
        * `maxStates` - see [[StateSpaceLimitExceeded]].
        */
       def deriveRow(
@@ -286,7 +286,7 @@ object TokenMatcher:
                 case Some(id) => (row = row :+ id, ids = ids, discovered = discovered)
                 case None =>
                   val id = ids.size
-                  if id >= maxStates then break(Left(StateSpaceLimitExceeded(maxStates)))
+                  if id >= maxStates then raise(StateSpaceLimitExceeded(maxStates))
                   (row = row :+ id, ids = ids.updated(next, id), discovered = discovered :+ next)
 
       @tailrec
@@ -311,12 +311,12 @@ object TokenMatcher:
 
       // State 0 is the start past offset 0 (no `^`/`\A` holds), then the start at offset 0 if different.
       val initialStates = Seq(patterns.map(_.withoutStartAnchor), patterns).distinct
-      if initialStates.sizeIs > maxStates then break(Left(StateSpaceLimitExceeded(maxStates)))
+      if initialStates.sizeIs > maxStates then raise(StateSpaceLimitExceeded(maxStates))
       val (transitions, accept, acceptAtEnd) =
         loop(Queue.from(initialStates), initialStates.zipWithIndex.toMap, Vector.empty, Vector.empty, Vector.empty)
       val numPartitions = boundaries.length
       val fastAscii = buildFastAscii(boundaries, transitions, accept, acceptAtEnd, numPartitions)
-      Right(new TokenMatcher(boundaries, transitions, accept, acceptAtEnd, fastAscii, initialStates.size - 1))
+      new TokenMatcher(boundaries, transitions, accept, acceptAtEnd, fastAscii, initialStates.size - 1)
 
   private def firstAccepting(state: Seq[Subset])(accepts: Subset => Boolean): Int =
     state.iterator.zipWithIndex.collectFirst { case (sub, idx) if accepts(sub) => idx }.getOrElse(-1)

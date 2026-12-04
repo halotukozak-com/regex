@@ -1,13 +1,12 @@
 package halotukozak.regex
 
 import halotukozak.commons.deepRecursive
+import halotukozak.commons.raise.{either, raise}
 import halotukozak.regex.Regex.{Empty, Eps, *}
 
 import scala.annotation.tailrec
 import scala.collection.immutable.{Queue, SortedSet}
 import scala.quoted.{Expr, Quotes, ToExpr}
-import scala.util.boundary
-import scala.util.boundary.break
 
 /**
  * Opaque view over a [[Regex]] exposing Brzozowski-derivative based language emptiness
@@ -125,9 +124,9 @@ object Subset:
      * callers deciding emptiness/subset (see [[subsetBounded]]) of a pattern that may come from
      * untrusted input - see [[StateSpaceLimitExceeded]].
      */
-    def isEmptyBounded(maxStates: Int): Either[StateSpaceLimitExceeded, Boolean] = boundary:
+    def isEmptyBounded(maxStates: Int): Either[StateSpaceLimitExceeded, Boolean] = either:
       @tailrec def loop(queue: Queue[Regex], visited: Set[Regex]): Boolean =
-        if visited.size > maxStates then break(Left(StateSpaceLimitExceeded(maxStates)))
+        if visited.size > maxStates then raise(StateSpaceLimitExceeded(maxStates))
         queue.dequeueOption match
           case None => true
           case Some((s, rest)) =>
@@ -137,7 +136,7 @@ object Subset:
               val next = derived.filterNot(visited.contains)
               loop(rest.enqueueAll(next), visited ++ next)
 
-      Right(loop(Queue(a), Set(a)))
+      loop(Queue(a), Set(a))
 
     /** `true` iff `ε ∈ L(a)`. */
     def nullable: Boolean = a.nullable
