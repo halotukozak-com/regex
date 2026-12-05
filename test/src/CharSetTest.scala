@@ -1,5 +1,8 @@
 package halotukozak.regex
 
+import language.experimental.captureChecking
+import language.experimental.separationChecking
+
 class CharSetTest extends munit.FunSuite:
 
   test("contains decides membership") {

@@ -1,5 +1,8 @@
 package halotukozak.regex
 
+import language.experimental.captureChecking
+import language.experimental.separationChecking
+
 class CaptureTest extends munit.FunSuite:
 
   private def m(pattern: String): CaptureMatcher = CaptureMatcher.parse(pattern) match
