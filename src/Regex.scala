@@ -1,9 +1,7 @@
 package halotukozak.regex
 
 import language.experimental.captureChecking
-
-// separation checking is off here: `Array` values have the type `Array[T]^{any.rd}` and do not conform where a plain
-// `Array[T]` or a pure type is expected (see CAPTURE_CHECKING.md)
+import language.experimental.separationChecking
 
 import halotukozak.commons.deepRecursive
 

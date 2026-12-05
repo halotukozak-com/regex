@@ -20,7 +20,6 @@ separation checking on.
 | File | Reason |
 |------|--------|
 | `src/Capture.scala` | [`Array` does not conform to a plain `Array`](#array-does-not-conform-to-a-plain-array) |
-| `src/Regex.scala` | [`Array` does not conform to a plain `Array`](#array-does-not-conform-to-a-plain-array) |
 | `src/TokenMatcher.scala` | [`Array` does not conform to a plain `Array`](#array-does-not-conform-to-a-plain-array) |
 | `test/src/TokenMatcherMacroTest.scala` | [`Array` does not conform to a plain `Array`](#array-does-not-conform-to-a-plain-array) |
 | `src/RegexParser.scala` | [Mutable variables in a class that is not `Stateful`](#mutable-variables-in-a-class-that-is-not-stateful) |
