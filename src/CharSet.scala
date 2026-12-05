@@ -1,5 +1,8 @@
 package halotukozak.regex
 
+import language.experimental.captureChecking
+import language.experimental.separationChecking
+
 import halotukozak.commons.raise.{option, raise}
 
 import scala.annotation.{nowarn, tailrec}

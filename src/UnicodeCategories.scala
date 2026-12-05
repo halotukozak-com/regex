@@ -1,5 +1,8 @@
 package halotukozak.regex
 
+import language.experimental.captureChecking
+import language.experimental.separationChecking
+
 /**
  * Unicode general-category range tables backing `\p{...}`/`\P{...}` in [[RegexParser]].
  *

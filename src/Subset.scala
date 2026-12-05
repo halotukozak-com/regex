@@ -1,5 +1,8 @@
 package halotukozak.regex
 
+import language.experimental.captureChecking
+import language.experimental.separationChecking
+
 import halotukozak.commons.deepRecursive
 import halotukozak.commons.raise.{either, raise}
 import halotukozak.regex.Regex.{Empty, Eps, *}

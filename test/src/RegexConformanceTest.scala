@@ -1,5 +1,8 @@
 package halotukozak.regex
 
+import language.experimental.captureChecking
+import language.experimental.separationChecking
+
 /**
  * Conformance cases adapted from other regex engines' own test suites, to cross-check this
  * parser's syntax/escape/algebra semantics against real-world references. Only the interesting

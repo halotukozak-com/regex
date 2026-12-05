@@ -1,5 +1,8 @@
 package halotukozak.regex
 
+import language.experimental.captureChecking
+import language.experimental.separationChecking
+
 class TokenMatcherTest extends munit.FunSuite, UnionSafeCompare:
 
   private def parse(pattern: String): Regex = RegexParser.parse(pattern) match

@@ -1,5 +1,10 @@
 package halotukozak.regex
 
+import language.experimental.captureChecking
+
+// separation checking is off here: it has `var` fields in a class that does not extend `Stateful` or `Mutable` (see
+// CAPTURE_CHECKING.md)
+
 import halotukozak.regex.Regex.Eps
 
 import scala.annotation.{switch, tailrec}
