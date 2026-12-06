@@ -1,21 +1,20 @@
 package halotukozak.regex
 
 import language.experimental.captureChecking
-
-// separation checking is off here: `Array` values have the type `Array[T]^{any.rd}` and do not conform where a plain
-// `Array[T]` or a pure type is expected (see CAPTURE_CHECKING.md)
+import language.experimental.separationChecking
 
 import halotukozak.commons.raise.{either, raise}
-
 import scala.annotation.{nowarn, publicInBinary, tailrec}
 import scala.collection.immutable.{Queue, SortedSet}
 import scala.quoted.{Expr, Quotes, ToExpr, Varargs}
+import scala.reflect.ClassTag
+import scala.quoted.Type
 
 /**
  * Compile-time counterpart to `regex"..."` (see [[Regex]]), but for a whole priority-ordered
  * pattern list instead of a single pattern: parses every pattern *and* builds the DFA
  * (`TokenMatcher.compile`'s derivative-state BFS) at macro-expansion time, splicing the
- * already-built matcher through the existing `given ToExpr[TokenMatcher]` as plain `Array[Int]`
+ * already-built matcher through the existing `given ToExpr[TokenMatcher]` as plain `Array[Int]^{}`
  * tables. Without this, `TokenMatcher.fromRegexes`/`fromSubsets` re-derive that whole automaton
  * (BFS over derivative states, transition-table construction) from scratch on every process
  * startup, even though a literal, fixed pattern list (e.g. a lexer's token table) is exactly as
@@ -103,21 +102,21 @@ inline def tokenMatcher(inline patterns: String*): TokenMatcher = ${ tokenMatche
  * being `private` at the source level everywhere else.
  */
 final class TokenMatcher @publicInBinary private (
-  private val boundaries: Array[Int],
-  private val transitions: Array[Int],
-  private val accept: Array[Int],
-  private val acceptAtEnd: Array[Int],
-  private val fastAscii: Array[Int],
+  private val boundaries: Array[Int]^{},
+  private val transitions: Array[Int]^{},
+  private val accept: Array[Int]^{},
+  private val acceptAtEnd: Array[Int]^{},
+  private val fastAscii: Array[Int]^{},
   private val inputStartState: Int,
-):
+) extends caps.Pure:
 
   /** The shape `tokenMatcher(...)` expansions compiled against 0.2.x still call; nothing here does. */
   @nowarn("msg=unused private member")
   @publicInBinary private def this(
-    boundaries: Array[Int],
-    transitions: Array[Int],
-    accept: Array[Int],
-    fastAscii: Array[Int],
+    boundaries: Array[Int]^{},
+    transitions: Array[Int]^{},
+    accept: Array[Int]^{},
+    fastAscii: Array[Int]^{},
   ) = this(boundaries, transitions, accept, accept, fastAscii, 0)
 
   private def numPartitions: Int = boundaries.length
@@ -264,12 +263,15 @@ object TokenMatcher:
 
   private def compile(patterns: Seq[Subset], maxStates: Int): Either[StateSpaceLimitExceeded, TokenMatcher] =
     either:
-      val boundaries = SortedSet(0, CharSet.maxCodePoint + 1)
-        .concat(patterns.iterator.flatMap(_.underlying.alphabetBoundaries))
-        .init
-        .toArray
+      val boundaries = caps.freeze:
+        SortedSet(0, CharSet.maxCodePoint + 1)
+          .concat(patterns.iterator.flatMap(_.underlying.alphabetBoundaries))
+          .init
+          .toArray
 
       def isDead(state: Seq[Subset]): Boolean = state.forall(_ == Subset.empty)
+
+      type X = (row: Vector[Int], ids: Map[Seq[Subset], Int], discovered: Vector[Seq[Subset]])
 
       /**
        * Derives `state` across every alphabet partition, assigning a fresh id (via `ids`) to any
@@ -281,9 +283,9 @@ object TokenMatcher:
       def deriveRow(
         state: Seq[Subset],
         ids: Map[Seq[Subset], Int],
-      ): (row: Vector[Int], ids: Map[Seq[Subset], Int], discovered: List[Seq[Subset]]) =
-        boundaries.indices.foldLeft((row = Vector.empty[Int], ids = ids, discovered = List.empty[Seq[Subset]])):
-          case ((row, ids, discovered), i) =>
+      ): (row: Vector[Int], ids: Map[Seq[Subset], Int], discovered: Vector[Seq[Subset]]) =
+        boundaries.indices.foldLeft[X]((row = Vector.empty[Int], ids = ids, discovered = Vector.empty[Seq[Subset]])):
+          case ((row: Vector[Int], ids, discovered: Vector[Seq[Subset]]), i) =>
             val next = state.map(_.derive(boundaries(i)))
             if isDead(next) then (row = row :+ -1, ids = ids, discovered = discovered)
             else
@@ -301,11 +303,16 @@ object TokenMatcher:
         transitions: Vector[Int],
         accept: Vector[Int],
         acceptAtEnd: Vector[Int],
-      ): (transitions: Array[Int], accept: Array[Int], acceptAtEnd: Array[Int]) =
+      ): (transitions: Array[Int]^{}, accept: Array[Int]^{}, acceptAtEnd: Array[Int]^{}) =
         queue.dequeueOption match
-          case None => (transitions = transitions.toArray, accept = accept.toArray, acceptAtEnd = acceptAtEnd.toArray)
+          case None =>
+            (
+              transitions = caps.freeze(transitions.toArray),
+              accept = caps.freeze(accept.toArray),
+              acceptAtEnd = caps.freeze(acceptAtEnd.toArray),
+            )
           case Some((state, rest)) =>
-            val (row, newIds, discovered) = deriveRow(state, ids)
+            val (row: Vector[Int], newIds, discovered: Vector[Seq[Subset]]) = deriveRow(state, ids)
             loop(
               rest.enqueueAll(discovered),
               newIds,
@@ -321,7 +328,7 @@ object TokenMatcher:
         loop(Queue.from(initialStates), initialStates.zipWithIndex.toMap, Vector.empty, Vector.empty, Vector.empty)
       val numPartitions = boundaries.length
       val fastAscii = buildFastAscii(boundaries, transitions, accept, acceptAtEnd, numPartitions)
-      new TokenMatcher(boundaries, transitions, accept, acceptAtEnd, fastAscii, initialStates.size - 1)
+      new TokenMatcher(caps.freeze(boundaries), transitions, accept, acceptAtEnd, fastAscii, initialStates.size - 1)
 
   private def firstAccepting(state: Seq[Subset])(accepts: Subset => Boolean): Int =
     state.iterator.zipWithIndex.collectFirst { case (sub, idx) if accepts(sub) => idx }.getOrElse(-1)
@@ -338,19 +345,19 @@ object TokenMatcher:
    * this table instead of running the general derivative-DFA walk -- see `matchAt`'s doc comment.
    *
    * Restricted to ASCII (0-127) both because that's the overwhelmingly common case for
-   * punctuation/operator tokens in real grammars, and to keep this a flat `Array[Int]` sized by a
+   * punctuation/operator tokens in real grammars, and to keep this a flat `Array[Int]^{}` sized by a
    * compile-time constant rather than by the pattern set's alphabet.
    *
    * @return array of length 128; `fastAscii(c)` is the winning pattern's priority, or -1 if `c`
    *         doesn't satisfy the three conditions above (matchAt must fall back to the general walk).
    */
   private def buildFastAscii(
-    boundaries: Array[Int],
-    transitions: Array[Int],
-    accept: Array[Int],
-    acceptAtEnd: Array[Int],
+    boundaries: Array[Int]^{},
+    transitions: Array[Int]^{},
+    accept: Array[Int]^{},
+    acceptAtEnd: Array[Int]^{},
     numPartitions: Int,
-  ): Array[Int] =
+  ): Array[Int]^{} = caps.freeze:
     Array.tabulate(128): c =>
       val next = transitions(partitionIndex(boundaries, c))
       if next < 0 then -1
@@ -363,7 +370,7 @@ object TokenMatcher:
           if hasLiveContinuation then -1 else priority
 
   /** Largest `i` with `boundaries(i) <= c`; well-defined since `boundaries(0) == 0 <= c` always. */
-  private def partitionIndex(boundaries: Array[Int], c: Int): Int =
+  private def partitionIndex(boundaries: Array[Int]^{}, c: Int): Int =
     @tailrec
     def loop(lo: Int, hi: Int): Int =
       if lo == hi then lo
@@ -379,16 +386,16 @@ object TokenMatcher:
       .takeWhile(_ < input.length)
 
   // $COVERAGE-OFF$
-  /** Embeds the already-built DFA table as `Array[Int]` literals - no `Regex`/`Subset` involved. */
+  /** Embeds the already-built DFA table as `Array[Int]^{}` literals - no `Regex`/`Subset` involved. */
   given ToExpr[TokenMatcher]:
     def apply(m: TokenMatcher)(using Quotes): Expr[TokenMatcher] =
       '{
         TokenMatcher(
-          ${ Expr(m.boundaries) },
-          ${ Expr(m.transitions) },
-          ${ Expr(m.accept) },
-          ${ Expr(m.acceptAtEnd) },
-          ${ Expr(m.fastAscii) },
+          caps.freeze(${ ToExpr.ArrayToExpr[Int](m.boundaries) }),
+          caps.freeze(${ ToExpr.ArrayToExpr[Int](m.transitions) }),
+          caps.freeze(${ ToExpr.ArrayToExpr[Int](m.accept) }),
+          caps.freeze(${ ToExpr.ArrayToExpr[Int](m.acceptAtEnd) }),
+          caps.freeze(${ ToExpr.ArrayToExpr[Int](m.fastAscii) }),
           ${ Expr(m.inputStartState) },
         )
       }

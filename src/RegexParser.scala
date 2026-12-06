@@ -1,14 +1,14 @@
 package halotukozak.regex
 
 import language.experimental.captureChecking
-
-// separation checking is off here: it has `var` fields in a class that does not extend `Stateful` or `Mutable` (see
-// CAPTURE_CHECKING.md)
+import language.experimental.separationChecking
 
 import halotukozak.regex.Regex.Eps
 
-import scala.annotation.{switch, tailrec}
+import scala.annotation.{nowarn, switch, tailrec}
 import scala.collection.mutable
+import halotukozak.commons.Maybe
+import halotukozak.commons.?:
 
 /** Reason a [[RegexParser.parse]] call did not produce a [[Regex]]. */
 sealed trait RegexParseError:
@@ -166,7 +166,9 @@ object RegexParser:
       case e: InvalidSyntaxSignal => Left(RegexParseError.InvalidSyntax(pattern, e.pos, e.msg))
       case e: UnsupportedSignal => Left(RegexParseError.UnsupportedFeature(pattern, e.pos, e.feature))
 
-  private final class Parser(private val src: String):
+  // `-Wunused:privates` reports every `private update def` as an "unset private variable", which looks like a compiler bug
+  @nowarn("msg=unset private variable")
+  private final class Parser(private val src: String) extends caps.Mutable:
     var pos: Int = 0
 
     /**
@@ -190,7 +192,7 @@ object RegexParser:
      */
     private val usedGroupNames = mutable.Set.empty[String]
 
-    private def nextIndex(): Int =
+    private update def nextIndex(): Int =
       val i = nextGroupIndex
       nextGroupIndex += 1
       i
@@ -205,23 +207,23 @@ object RegexParser:
 
     private def cur: Char = src.charAt(pos)
 
-    private def consume(): Char =
+    private update def consume(): Char =
       val c = src.charAt(pos)
       pos += 1
       c
 
     /** Like [[consume]], but reads a surrogate pair as the one code point it encodes. */
-    private def consumeCodePoint(): Int =
+    private update def consumeCodePoint(): Int =
       val c = Character.codePointAt(src, pos)
       pos += Character.charCount(c)
       c
 
-    private def expect(c: Char): Unit =
+    private update def expect(c: Char): Unit =
       if eof || cur != c then fail(s"expected `$c` at position $pos")
       pos += 1
 
     /** Like [[expect]], but names the still-open opener too, since forgetting to escape it is the more likely cause. */
-    private def expectClose(close: Char, open: Char, openPos: Int): Unit =
+    private update def expectClose(close: Char, open: Char, openPos: Int): Unit =
       if eof || cur != close then
         fail(
           s"`$open` opened at position $openPos is never closed with `$close` " +
@@ -267,7 +269,7 @@ object RegexParser:
       Regex.codePoints(text).foldRight(Eps: Regex)((c, acc) => Regex(literalCharSet(c)).concat(acc))
 
     /** alt = concat ('|' concat)* */
-    def parseAlt(): Regex =
+    update def parseAlt(): Regex =
       @tailrec def loop(acc: Vector[Regex]): Vector[Regex] =
         if !eof && cur == '|' then
           pos += 1
@@ -277,7 +279,7 @@ object RegexParser:
       if parts.sizeIs == 1 then parts.head else Regex.alt(parts)
 
     /** concat = factor* */
-    private def parseConcat(): Regex =
+    private update def parseConcat(): Regex =
       @tailrec def loop(acc: Vector[Regex]): Vector[Regex] =
         if eof then acc
         else
@@ -288,7 +290,7 @@ object RegexParser:
       if parts.isEmpty then Eps else parts.reduceRight(_ concat _)
 
     /** factor = atom quantifier? */
-    private def parseFactor(): Regex =
+    private update def parseFactor(): Regex =
       val a = parseAtom()
       if eof then a
       else
@@ -311,7 +313,7 @@ object RegexParser:
             parseRepeat(a)
           case _ => a
 
-    private def parseRepeat(a: Regex): Regex =
+    private update def parseRepeat(a: Regex): Regex =
       val lo = readNumber()
       if lo < 0 then fail(s"expected number after `{` at position $pos")
       if eof then fail(s"unterminated `{` at position $pos")
@@ -331,7 +333,7 @@ object RegexParser:
         fail(s"quantifier bound exceeds maximum supported value of ${Regex.maxRepeatBound} (got {$lo,$hi})")
       a.repeat(lo, hi)
 
-    private def readNumber(): Int = {
+    private update def readNumber(): Int = {
       @tailrec def loop(p: Int): Int = if p < src.length && src.charAt(p).isDigit then loop(p + 1) else p
 
       val end = loop(pos)
@@ -344,7 +346,7 @@ object RegexParser:
     }
 
     /** atom = group | charClass | `.` | escape | char */
-    private def parseAtom(): Regex =
+    private update def parseAtom(): Regex =
       if eof then fail("unexpected end of pattern")
       (cur: @switch) match
         case '(' => parseGroup()
@@ -366,7 +368,13 @@ object RegexParser:
           )
         case _ => Regex(literalCharSet(consumeCodePoint()))
 
-    private def parseGroup(): Regex =
+    private update def parseGroup(): Regex = {
+      /** Runs `body`, restoring `caseInsensitive` to its pre-`body` value afterward. */
+      def scoped( body:  =>  Regex): Regex =
+        val saved = caseInsensitive
+        caseInsensitive = saved
+        body
+
       val openPos = pos
       expect('(')
       val kind =
@@ -385,7 +393,7 @@ object RegexParser:
           inner
         case GroupKind.Plain =>
           scoped:
-            val inner = parseAlt()
+            val inner: Regex = parseAlt()
             expectClose(')', '(', openPos)
             inner
         case GroupKind.Capturing(index) =>
@@ -409,19 +417,13 @@ object RegexParser:
             val inner = parseAlt()
             expectClose(')', '(', openPos)
             inner
+    }
 
-    /** Runs `body`, restoring `caseInsensitive` to its pre-`body` value afterward. */
-    private def scoped(body: => Regex): Regex =
-      val saved = caseInsensitive
-      val result = body
-      caseInsensitive = saved
-      result
-
-    private def applyFlags(setI: Boolean, clearI: Boolean): Unit =
+    private update def applyFlags(setI: Boolean, clearI: Boolean): Unit =
       if setI then caseInsensitive = true
       if clearI then caseInsensitive = false
 
-    private def consumeGroupHeader(): GroupKind =
+    private update def consumeGroupHeader(): GroupKind =
       if eof then unsupported("incomplete group header")
       (cur: @switch) match
         case ':' =>
@@ -448,7 +450,7 @@ object RegexParser:
      * both), not `UnsupportedFeature`: the `(?<name>...)` form itself is fully supported, this
      * specific name just isn't well-formed or available.
      */
-    private def parseGroupName(): String =
+    private update def parseGroupName(): String =
       val start = pos
       while !eof && cur != '>' do pos += 1
       if eof then fail(s"unterminated named group starting at position $start")
@@ -465,7 +467,7 @@ object RegexParser:
      * feature (`(?m)`, `(?s)`, ... aren't implemented yet), and anything else is a malformed
      * group header.
      */
-    private def parseFlagGroupHeader(): GroupKind =
+    private update def parseFlagGroupHeader(): GroupKind =
       val setI = consumeIFlag()
       val clearI = if !eof && cur == '-' then
         pos += 1; consumeIFlag()
@@ -478,7 +480,7 @@ object RegexParser:
         case ')' => GroupKind.FlagDirective(setI, clearI)
         case _ => unsupported("flag group")
 
-    private def consumeIFlag(): Boolean =
+    private update def consumeIFlag(): Boolean =
       if eof then false
       else if cur == 'i' then
         pos += 1
@@ -486,7 +488,7 @@ object RegexParser:
       else if "dmsuxU".contains(cur) then unsupported(s"flag group `(?${consume()})`")
       else false
 
-    private def parseCharClass(): Regex = Regex(parseClassBody())
+    private update def parseCharClass(): Regex = Regex(parseClassBody())
 
     /** True at a `&&` intersection operator; a lone `&` is just a literal member. */
     private def atIntersectionOp: Boolean = !eof && cur == '&' && pos + 1 < src.length && src.charAt(pos + 1) == '&'
@@ -496,7 +498,7 @@ object RegexParser:
      * class atom and, recursively, for `[nested]` subclasses on either side of `&&`
      * (`[a-z&&[^bc]]`). Each side of `&&` is independently negatable.
      */
-    private def parseClassBody(): CharSet =
+    private update def parseClassBody(): CharSet =
       val openPos = pos
       expect('[')
       val negated = !eof && cur == '^'
@@ -507,7 +509,7 @@ object RegexParser:
       if negated then folded.complement else folded
 
     /** intersection = union ('&&' union)* */
-    private def parseClassIntersection(): CharSet =
+    private update def parseClassIntersection(): CharSet =
       @tailrec def loop(acc: CharSet): CharSet =
         if atIntersectionOp then
           pos += 2
@@ -523,7 +525,7 @@ object RegexParser:
      * (no single code point to range up to). Likewise a `-` immediately before `&&` is a
      * literal trailing dash rather than the start of a range.
      */
-    private def parseClassUnion(): CharSet =
+    private update def parseClassUnion(): CharSet =
       @tailrec def loop(ranges: Vector[Range], extra: CharSet): (Vector[Range], CharSet) =
         if !eof && cur != ']' && !atIntersectionOp then
           if cur == '[' then loop(ranges, extra.union(parseClassBody()))
@@ -557,7 +559,7 @@ object RegexParser:
     private def atIntersectionOpAt(p: Int): Boolean = p < src.length && src.charAt(p) == '&' && p + 1 < src.length &&
       src.charAt(p + 1) == '&'
 
-    private def readClassChar(): Either[CharSet, Int] =
+    private update def readClassChar(): Either[CharSet, Int] =
       if eof then fail("unterminated character class")
       (cur: @switch) match
         case '\\' =>
@@ -565,7 +567,7 @@ object RegexParser:
           readEscapedChar(inClass = true)
         case _ => Right(consumeCodePoint())
 
-    private def parseEscape(): Regex =
+    private update def parseEscape(): Regex =
       expect('\\')
       if eof then fail("dangling backslash")
       (cur: @switch) match
@@ -587,7 +589,7 @@ object RegexParser:
             case Right(c) => Regex(literalCharSet(c))
 
     /** Consumes literal text up to (and including) `\E`, or to the end of the pattern if absent. */
-    private def parseQuoted(): Regex =
+    private update def parseQuoted(): Regex =
       val end = src.indexOf("\\E", pos)
       val text = if end < 0 then src.substring(pos) else src.substring(pos, end)
       pos = if end < 0 then src.length else end + 2
@@ -598,7 +600,7 @@ object RegexParser:
      * single code point. `inClass` mirrors Java's rule that `\b` means backspace inside a
      * character class, rather than a word boundary.
      */
-    private def readEscapedChar(inClass: Boolean): Either[CharSet, Int] =
+    private update def readEscapedChar(inClass: Boolean): Either[CharSet, Int] =
       if eof then fail("dangling backslash")
       val c = src.charAt(pos)
       pos += 1
@@ -644,7 +646,7 @@ object RegexParser:
      * binary properties aren't recognized - `unsupported`, not `fail`, since the `\p{...}`
      * syntax itself is well-formed, just naming a property this parser doesn't implement.
      */
-    private def parseUnicodeProperty(negated: Boolean): CharSet =
+    private update def parseUnicodeProperty(negated: Boolean): CharSet =
       if eof || cur != '{' then fail(s"expected `{` after `\\${if negated then 'P' else 'p'}` at position $pos")
       pos += 1
       val start = pos
@@ -659,12 +661,12 @@ object RegexParser:
       if negated then set.complement else set
 
     /** `\cx`: control character `x XOR 0x40`. */
-    private def readControlEscape(): Int =
+    private update def readControlEscape(): Int =
       if eof then fail(s"incomplete `\\c` escape at position $pos")
       consumeCodePoint() ^ 0x40
 
     /** `\xhh` (exactly 2 hex digits) or `\x{h...h}` (1+ hex digits, a valid code point). */
-    private def readHexEscape(): Int =
+    private update def readHexEscape(): Int =
       if !eof && cur == '{' then
         pos += 1
         val start = pos
@@ -673,13 +675,13 @@ object RegexParser:
         val text = src.substring(start, pos)
         pos += 1
         if text.isEmpty then fail("empty `\\x{}` escape")
-        val cp = text.toHexIntOpt.getOrElse(fail(s"invalid hexadecimal escape sequence `\\x{$text}`"))
+        val cp = text.toHexIntMaybe ?: fail(s"invalid hexadecimal escape sequence `\\x{$text}`")
         if cp < 0 || cp > CharSet.maxCodePoint then fail(s"invalid code point `\\x{$text}`")
         cp
       else
         if pos + 2 > src.length then fail("incomplete `\\x` escape")
         val text = src.substring(pos, pos + 2)
-        val v = text.toHexIntOpt.getOrElse(fail(s"invalid hexadecimal escape sequence `\\x$text`"))
+        val v = text.toHexIntMaybe ?: fail(s"invalid hexadecimal escape sequence `\\x$text`")
         pos += 2
         v
 
@@ -688,7 +690,7 @@ object RegexParser:
      * surrogate is one code point, as in `java.util.regex.Pattern` (e.g. high `D83D` then low
      * `DE00` is U+1F600).
      */
-    private def readUnicodeEscape(): Int =
+    private update def readUnicodeEscape(): Int =
       val high = readUnicodeHex()
       if Character.isHighSurrogate(high.toChar) && src.startsWith("\\u", pos) then
         val afterHigh = pos
@@ -700,15 +702,15 @@ object RegexParser:
           high
       else high
 
-    private def readUnicodeHex(): Int =
+    private update def readUnicodeHex(): Int =
       if pos + 4 > src.length then fail("incomplete `\\u` escape")
       val text = src.substring(pos, pos + 4)
-      val v = text.toHexIntOpt.getOrElse(fail(s"invalid unicode escape sequence `\\u$text`"))
+      val v = text.toHexIntMaybe ?: fail(s"invalid unicode escape sequence `\\u$text`")
       pos += 4
       v
 
     /** `\0n`, `\0nn` or `\0mnn` octal escape, mirroring `java.util.regex.Pattern`'s own grammar. */
-    private def readOctalEscape(): Int =
+    private update def readOctalEscape(): Int =
       def isOctal(ch: Char): Boolean = ch >= '0' && ch <= '7'
       if eof || !isOctal(cur) then fail("illegal octal escape sequence")
       val n = consume() - '0'
@@ -723,6 +725,6 @@ object RegexParser:
 private def showCodePoint(c: Int): String = String(Character.toChars(c))
 
 extension (str: String)
-  private def toHexIntOpt: Option[Int] =
-    try Some(Integer.parseInt(str, 16))
-    catch case _: NumberFormatException => None
+  private def toHexIntMaybe: Maybe[Int] =
+    try Integer.parseInt(str, 16)
+    catch case _: NumberFormatException => null

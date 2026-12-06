@@ -1,9 +1,7 @@
 package halotukozak.regex
 
 import language.experimental.captureChecking
-
-// separation checking is off here: `Array` values have the type `Array[T]^{any.rd}` and do not conform where a plain
-// `Array[T]` or a pure type is expected (see CAPTURE_CHECKING.md)
+import language.experimental.separationChecking
 
 import halotukozak.commons.deepRecursive
 
@@ -76,7 +74,7 @@ extension (inline sc: StringContext) inline def regex(@unused args: Any*): Regex
  *
  * For subset/emptiness/nullability queries and Brzozowski derivatives, see [[Subset]].
  */
-enum Regex:
+enum Regex extends caps.Pure:
 
   /** Matches the empty string ε. */
   case Eps
