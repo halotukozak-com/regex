@@ -74,7 +74,7 @@ extension (inline sc: StringContext) inline def regex(@unused args: Any*): Regex
  *
  * For subset/emptiness/nullability queries and Brzozowski derivatives, see [[Subset]].
  */
-enum Regex extends caps.Pure:
+enum Regex:
 
   /** Matches the empty string ε. */
   case Eps
