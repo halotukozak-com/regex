@@ -1,9 +1,7 @@
 package halotukozak.regex
 
 import language.experimental.captureChecking
-
-// separation checking is off here: `Array` values have the type `Array[T]^{any.rd}` and do not conform where a plain
-// `Array[T]` or a pure type is expected (see CAPTURE_CHECKING.md)
+import language.experimental.separationChecking
 
 import halotukozak.commons.{?>, Maybe}
 
@@ -15,7 +13,10 @@ import scala.collection.mutable
  * numbered/named group in the pattern (see [[Regex.Group]]). Group 0 is always present and
  * always spans the whole input, exactly like `java.util.regex.Matcher.group(0)`.
  */
-final case class MatchResult private[regex] (private val registers: Array[Int], private val names: Map[String, Int]):
+final case class MatchResult private[regex] (
+  private val registers: Array[Int]^{},
+  private val names: Map[String, Int],
+) extends caps.Pure:
 
   /**
    * The span `(start, end)` captured by group `index`, or [[None]] if that group never
@@ -64,19 +65,19 @@ final case class MatchResult private[regex] (private val registers: Array[Int], 
  * the former; a `TokenMatcher` follow-up for the latter).
  */
 final class CaptureMatcher private (
-  private val program: Array[CaptureMatcher.Inst],
+  private val program: Array[CaptureMatcher.Inst]^{},
   private val entry: Int,
   private val acceptPc: Int,
   private val numRegisters: Int,
   private val names: Map[String, Int],
-):
+) extends caps.Pure:
   import CaptureMatcher.*
 
   private def numGroups: Int = numRegisters / 2 - 1
 
   /** Matches `input` from start to end. [[None]] if the pattern doesn't accept the whole string. */
   def matchWhole(input: CharSequence): Option[MatchResult] =
-    Option(runToEnd(program, entry, acceptPc, numRegisters, input) ?> (MatchResult(_, names)))
+    Option(runToEnd(program, entry, acceptPc, numRegisters, input).?>(arr => MatchResult(caps.freeze(arr), names)))
 
   /**
    * Lets a `CaptureMatcher` be used as a pattern-match extractor - `case myMatcher(g1, g2) =>
@@ -105,7 +106,7 @@ object CaptureMatcher:
     val closeWhole = compiler.emit(Inst.Save(1, acceptPc))
     val bodyEntry = compiler.compile(r, closeWhole)
     val entry = compiler.emit(Inst.Save(0, bodyEntry))
-    new CaptureMatcher(compiler.toProgram, entry, acceptPc, 2 * (numGroups(r) + 1), names)
+    new CaptureMatcher(caps.freeze(compiler.toProgram), entry, acceptPc, 2 * (numGroups(r) + 1), names)
 
   private def numGroups(r: Regex): Int =
     @tailrec def loop(pending: List[Regex], best: Int): Int = pending match
@@ -175,7 +176,7 @@ object CaptureMatcher:
     case Match
 
   private final class NfaCompiler:
-    private val buf = mutable.ArrayBuffer.empty[Inst]
+    private val buf: mutable.ArrayBuffer[Inst] = mutable.ArrayBuffer.empty[Inst]
 
     def toProgram: Array[Inst] = buf.toArray
 
@@ -261,7 +262,7 @@ object CaptureMatcher:
   // lookahead needs its own nested simulation instead of delegating to Subset.
   // ---------------------------------------------------------------------------------------
 
-  private final case class ClosureResult(charThreads: Vector[(Int, Array[Int])], accepted: Maybe[Array[Int]])
+  private final case class ClosureResult(charThreads: Vector[(Int, Array[Int]^{})], accepted: Maybe[Array[Int]^{}])
 
   /**
    * Epsilon-closure of `starts` at input position `pos`: follows every zero-width instruction
@@ -273,17 +274,22 @@ object CaptureMatcher:
    * implements leftmost-first disambiguation.
    */
   private def epsilonClosure(
-    program: Array[Inst],
-    starts: Iterable[(Int, Array[Int])],
+    program: Array[Inst]^{},
+    starts: Iterable[(Int, Array[Int]^{})],
     pos: Int,
     input: CharSequence,
     acceptPc: Int,
   ): ClosureResult = {
+    val charThreads = mutable.ArrayBuffer.empty[(Int, Array[Int]^{})]
+    var accepted: Maybe[Array[Int]^{}] = null
     val visited = new Array[Boolean](program.length)
-    val charThreads = mutable.ArrayBuffer.empty[(Int, Array[Int])]
-    var accepted: Maybe[Array[Int]] = null
 
-    def go(pc: Int, registers: Array[Int]): Unit =
+    def go(
+      visited: Array[Boolean]^, // todo: I think this is a bug and it could be removed
+    )(
+      pc: Int,
+      registers: Array[Int]^{},
+    ): Unit =
       if !visited(pc) then
         visited(pc) = true
         program(pc) match
@@ -292,22 +298,23 @@ object CaptureMatcher:
           case Inst.Save(slot, next) =>
             val updated = registers.clone()
             updated(slot) = pos
-            go(next, updated)
+            val frozen = caps.freeze(updated) // todo: for scoverage, this is a bug and it could be inlined
+            go(visited)(next, frozen)
           case Inst.Split(x, next) =>
-            go(x, registers)
-            go(next, registers)
-          case Inst.StartAssert(next) => if pos == 0 then go(next, registers)
+            go(visited)(x, registers)
+            go(visited)(next, registers)
+          case Inst.StartAssert(next) => if pos == 0 then go(visited)(next, registers)
           case Inst.Look(entry, lookAcceptPc, positive, next) =>
             val withCaptures = evalLookahead(program, entry, lookAcceptPc, input, pos, registers)
-            if positive && withCaptures != null then go(next, withCaptures)
-            else if !positive && withCaptures == null then go(next, registers)
+            if positive && withCaptures != null then go(visited)(next, withCaptures)
+            else if !positive && withCaptures == null then go(visited)(next, registers)
 
-    starts.foreach(go)
+    starts.foreach(go(visited))
     ClosureResult(charThreads.toVector, accepted)
   }
 
-  private def stepChar(program: Array[Inst], charThreads: Vector[(Int, Array[Int])], c: Int)
-    : Vector[(Int, Array[Int])] =
+  private def stepChar(program: Array[Inst], charThreads: Vector[(Int, Array[Int]^{})], c: Int)
+    : Vector[(Int, Array[Int]^{})] =
     charThreads.flatMap: (pc, registers) =>
       program(pc) match
         case Inst.Char(set, next) if set.contains(c) => Some((next, registers))
@@ -320,14 +327,14 @@ object CaptureMatcher:
    * same as the outer match.
    */
   private def evalLookahead(
-    program: Array[Inst],
+    program: Array[Inst]^{},
     entry: Int,
     acceptPc: Int,
     input: CharSequence,
     startPos: Int,
-    initialRegisters: Array[Int],
-  ): Maybe[Array[Int]] =
-    @tailrec def loop(threads: Iterable[(Int, Array[Int])], pos: Int): Maybe[Array[Int]] =
+    initialRegisters: Array[Int]^{},
+  ): Maybe[Array[Int]^{}] =
+    @tailrec def loop(threads: Iterable[(Int, Array[Int]^{})], pos: Int): Maybe[Array[Int]^{}] =
       val closure = epsilonClosure(program, threads, pos, input, acceptPc)
       if closure.accepted != null then closure.accepted
       else if closure.charThreads.isEmpty || pos >= input.length then null
@@ -338,17 +345,17 @@ object CaptureMatcher:
 
   /** Whole-string match: only `accepted` at the final position (`pos == input.length`) counts. */
   private def runToEnd(
-    program: Array[Inst],
+    program: Array[Inst]^{},
     entry: Int,
     acceptPc: Int,
     numRegisters: Int,
     input: CharSequence,
-  ): Maybe[Array[Int]] =
-    @tailrec def loop(threads: Iterable[(Int, Array[Int])], pos: Int): Maybe[Array[Int]] =
+  ): Maybe[Array[Int]^{}] =
+    @tailrec def loop(threads: Iterable[(Int, Array[Int]^{})], pos: Int): Maybe[Array[Int]^{}] =
       val closure = epsilonClosure(program, threads, pos, input, acceptPc)
       if pos >= input.length then closure.accepted
       else if closure.charThreads.isEmpty then null
       else
         val c = Character.codePointAt(input, pos)
         loop(stepChar(program, closure.charThreads, c), pos + Character.charCount(c))
-    loop(List((entry, Array.fill(numRegisters)(-1))), 0)
+    loop(List((entry, caps.freeze(Array.fill(numRegisters)(-1)))), 0)
