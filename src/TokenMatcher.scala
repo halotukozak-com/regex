@@ -4,6 +4,7 @@ import language.experimental.captureChecking
 import language.experimental.separationChecking
 
 import halotukozak.commons.raise.{either, raise}
+import scala.caps.any
 import scala.annotation.{nowarn, publicInBinary, tailrec}
 import scala.collection.immutable.{Queue, SortedSet}
 import scala.quoted.{Expr, Quotes, ToExpr, Varargs}
@@ -140,7 +141,7 @@ final class TokenMatcher @publicInBinary private (
    * ASCII starts where a longer match might still be possible (e.g. `-` when `->` is also a
    * pattern), so this is purely an optimization: identical results either way.
    */
-  def matchAt(input: CharSequence, start: Int): (priority: Int, end: Int) | Null =
+  def matchAt(input: CharSequence^{any.rd}, start: Int): (priority: Int, end: Int) | Null =
     val fastPriority =
       if start < input.length && (start > 0 || inputStartState == 0) then
         val c0 = input.charAt(start)
@@ -148,7 +149,7 @@ final class TokenMatcher @publicInBinary private (
       else -1
     if fastPriority >= 0 then (priority = fastPriority, end = start + 1) else matchAtSlow(input, start)
 
-  private def matchAtSlow(input: CharSequence, start: Int): (priority: Int, end: Int) | Null =
+  private def matchAtSlow(input: CharSequence^{any.rd}, start: Int): (priority: Int, end: Int) | Null =
     @tailrec
     def loop(state: Int, pos: Int, bestPriority: Int, bestEnd: Int): (priority: Int, end: Int) | Null =
       if pos >= input.length then endResult(bestPriority, bestEnd)
@@ -168,7 +169,7 @@ final class TokenMatcher @publicInBinary private (
     loop(initialState, start, initialAccept, if initialAccept >= 0 then start else -1)
 
   /** First position `>= from` at which some pattern matches a non-empty prefix. */
-  def findFirst(input: CharSequence, from: Int): Option[(start: Int, priority: Int, end: Int)] =
+  def findFirst(input: CharSequence^{any.rd}, from: Int): Option[(start: Int, priority: Int, end: Int)] =
     TokenMatcher
       .codePointStarts(input, from)
       .map(start => (start, matchAt(input, start)))
@@ -380,7 +381,7 @@ object TokenMatcher:
     loop(0, boundaries.length - 1)
 
   /** Iterator of code-point start offsets in `input`, beginning at `from`. */
-  private def codePointStarts(input: CharSequence, from: Int): Iterator[Int] =
+  private def codePointStarts(input: CharSequence^{any.rd}, from: Int): Iterator[Int]^{input} =
     Iterator
       .iterate(from)(p => p + Character.charCount(Character.codePointAt(input, p)))
       .takeWhile(_ < input.length)
