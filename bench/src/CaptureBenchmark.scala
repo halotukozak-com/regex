@@ -1,5 +1,6 @@
 package halotukozak.regex
 
+import halotukozak.commons.Maybe
 import org.openjdk.jmh.annotations.*
 
 import java.util.concurrent.TimeUnit
