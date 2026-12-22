@@ -38,17 +38,17 @@ class TokenMatcherTest extends munit.FunSuite, UnionSafeCompare:
 
   test("findFirst locates the first non-empty match at or after `from`") {
     val m = matcher("[a-z]+")
-    assertEquals(m.findFirst("123abc456", 0), Some((start = 3, priority = 0, end = 6)))
+    assertEquals(m.findFirst("123abc456", 0), (start = 3, priority = 0, end = 6))
   }
 
   test("findFirst returns None when no non-empty match exists at or after `from`") {
     val m = matcher("[a-z]+")
-    assertEquals(m.findFirst("12345", 0), None)
+    assertEquals(m.findFirst("12345", 0), null)
   }
 
   test("findFirst respects the `from` lower bound") {
     val m = matcher("[a-z]+")
-    assertEquals(m.findFirst("abc123def", 4), Some((start = 6, priority = 0, end = 9)))
+    assertEquals(m.findFirst("abc123def", 4), (start = 6, priority = 0, end = 9))
   }
 
   test("multiple patterns racing in parallel, correct one wins by length then priority") {
@@ -352,7 +352,7 @@ class TokenMatcherTest extends munit.FunSuite, UnionSafeCompare:
       val m = matcher(pattern)
       assertEquals(m.matchAt("aba", 0), (priority = 0, end = 1), pattern)
       assertEquals(m.matchAt("aba", 2), null, pattern)
-      assertEquals(m.findFirst("aba", 1), None, pattern)
+      assertEquals(m.findFirst("aba", 1), null, pattern)
   }
 
   test("^ in one pattern leaves the other patterns matching anywhere") {
@@ -366,7 +366,7 @@ class TokenMatcherTest extends munit.FunSuite, UnionSafeCompare:
       val m = matcher(pattern)
       assertEquals(m.matchAt("aba", 0), null, pattern)
       assertEquals(m.matchAt("aba", 2), (priority = 0, end = 3), pattern)
-      assertEquals(m.findFirst("aba", 0), Some((start = 2, priority = 0, end = 3)), pattern)
+      assertEquals(m.findFirst("aba", 0), (start = 2, priority = 0, end = 3), pattern)
   }
 
   test("$ decides the winner by whether the token ends the input") {

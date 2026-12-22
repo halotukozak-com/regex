@@ -56,8 +56,8 @@ class TokenMatcherBenchmark:
     @annotation.tailrec
     def loop(from: Int, count: Int): Int =
       lexer.findFirst(sourceInput, from) match
-        case Some((_, _, end)) => loop(end, count + 1)
-        case None => count
+        case null => count
+        case (_, _, end) => loop(end, count + 1)
     loop(0, 0)
 
   /** One-time DFA-construction cost, scaling with the number of racing patterns. */

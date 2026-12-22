@@ -31,7 +31,7 @@ class CaptureBenchmark:
   def compileEmailPattern(): CaptureMatcher = matcherOf(emailPattern)
 
   @Benchmark
-  def matchWholeSimple(): Option[MatchResult] = emailMatcher.matchWhole(emailInput)
+  def matchWholeSimple(): Maybe[MatchResult] = emailMatcher.matchWhole(emailInput)
 
   // A 50-way alternation of distinct fixed-length tokens, each capturing, followed by a shared
   // suffix - every branch is a live thread until the first character disambiguates them (they
@@ -45,4 +45,4 @@ class CaptureBenchmark:
   private val manyGroupsInput = "tok049" + ("x" * 20)
 
   @Benchmark
-  def matchWholeManyAlternations(): Option[MatchResult] = manyGroupsMatcher.matchWhole(manyGroupsInput)
+  def matchWholeManyAlternations(): Maybe[MatchResult] = manyGroupsMatcher.matchWhole(manyGroupsInput)

@@ -101,9 +101,9 @@ engine from `Subset`/`TokenMatcher`, not an extension of either):
 import halotukozak.regex.CaptureMatcher
 
 val date = CaptureMatcher.parse("(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})").toOption.get
-val result = date.matchWhole("2026-08-27").get
+val result = date.matchWhole("2026-08-27").nn
 
-result.group("year") // Some((start = 0, end = 4))
+result.group("year") // (start = 0, end = 4)
 result.group(1) // same span, by number instead of name
 ```
 

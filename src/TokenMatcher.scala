@@ -3,6 +3,7 @@ package halotukozak.regex
 import language.experimental.captureChecking
 import language.experimental.separationChecking
 
+import halotukozak.commons.{collectFirstOrNull, Maybe}
 import halotukozak.commons.raise.{either, raise}
 import scala.caps.any
 import scala.annotation.{nowarn, publicInBinary, tailrec}
@@ -169,11 +170,11 @@ final class TokenMatcher @publicInBinary private (
     loop(initialState, start, initialAccept, if initialAccept >= 0 then start else -1)
 
   /** First position `>= from` at which some pattern matches a non-empty prefix. */
-  def findFirst(input: CharSequence^{any.rd}, from: Int): Option[(start: Int, priority: Int, end: Int)] =
+  def findFirst(input: CharSequence^{any.rd}, from: Int): Maybe[(start: Int, priority: Int, end: Int)] =
     TokenMatcher
       .codePointStarts(input, from)
       .map(start => (start, matchAt(input, start)))
-      .collectFirst:
+      .collectFirstOrNull:
         case (start, m) if m != null && m.end > start => (start, m.priority, m.end)
 
 /**

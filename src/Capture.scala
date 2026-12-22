@@ -3,7 +3,7 @@ package halotukozak.regex
 import language.experimental.captureChecking
 import language.experimental.separationChecking
 
-import halotukozak.commons.{?>, Maybe}
+import halotukozak.commons.{?>, getOrNull, Maybe}
 
 import scala.annotation.tailrec
 import scala.collection.mutable
@@ -19,19 +19,19 @@ final case class MatchResult private[regex] (
 ) extends caps.Pure:
 
   /**
-   * The span `(start, end)` captured by group `index`, or [[None]] if that group never
+   * The span `(start, end)` captured by group `index`, or `null` if that group never
    * participated in the match - e.g. it sits in an alternative branch that wasn't taken, or
-   * inside a `*`/`{0,n}` repetition that ran zero times. Distinct from `Some((p, p))`, which
+   * inside a `*`/`{0,n}` repetition that ran zero times. Distinct from `(p, p)`, which
    * means the group *did* participate but captured zero characters (e.g. `(a?)` matching `""`) -
    * see [[Regex.Group]]'s own doc comment for why this distinction matters.
    */
-  def group(index: Int): Option[(start: Int, end: Int)] =
+  def group(index: Int): Maybe[(start: Int, end: Int)] =
     val s = registers(2 * index)
     val e = registers(2 * index + 1)
-    if s < 0 || e < 0 then None else Some((start = s, end = e))
+    if s < 0 || e < 0 then null else (start = s, end = e)
 
   /** Like [[group]], but by a `(?<name>...)` group's name instead of its number. */
-  def group(name: String): Option[(start: Int, end: Int)] = names.get(name).flatMap(group)
+  def group(name: String): Maybe[(start: Int, end: Int)] = names.getOrNull(name).?>(group)
 
 /**
  * Whole-string capture-span extraction for patterns containing [[Regex.Group]] nodes - the
@@ -75,9 +75,9 @@ final class CaptureMatcher private (
 
   private def numGroups: Int = numRegisters / 2 - 1
 
-  /** Matches `input` from start to end. [[None]] if the pattern doesn't accept the whole string. */
-  def matchWhole(input: CharSequence): Option[MatchResult] =
-    Option(runToEnd(program, entry, acceptPc, numRegisters, input).?>(arr => MatchResult(caps.freeze(arr), names)))
+  /** Matches `input` from start to end. `null` if the pattern doesn't accept the whole string. */
+  def matchWhole(input: CharSequence): Maybe[MatchResult] =
+    runToEnd(program, entry, acceptPc, numRegisters, input).?>(arr => MatchResult(caps.freeze(arr), names))
 
   /**
    * Lets a `CaptureMatcher` be used as a pattern-match extractor - `case myMatcher(g1, g2) =>
@@ -90,8 +90,8 @@ final class CaptureMatcher private (
    * `unapplySeq`'s purely positional binding can't express.
    */
   def unapplySeq(input: CharSequence): Option[Seq[Option[String]]] =
-    matchWhole(input).map: result =>
-      (1 to numGroups).map(i => result.group(i).map(span => input.subSequence(span.start, span.end).toString))
+    Option(matchWhole(input)).map: result =>
+      (1 to numGroups).map(i => Option(result.group(i)).map(span => input.subSequence(span.start, span.end).toString))
 
 object CaptureMatcher:
 
