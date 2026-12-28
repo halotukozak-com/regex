@@ -90,7 +90,7 @@ object `package` extends Module:
     def mvnDeps = Seq(mvn"com.halotukozak::commons::0.7.0")
 
   object jvm extends Shared with ScoverageModule:
-    def scoverageVersion = "2.5.2"
+    def scoverageVersion = "2.5.3"
 
     object test extends ScalaTests with TestModule.Munit with ScoverageTests:
       def munitVersion = "1.3.5"
