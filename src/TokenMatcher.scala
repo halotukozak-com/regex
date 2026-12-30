@@ -37,6 +37,8 @@ import scala.quoted.Type
  */
 inline def tokenMatcher(inline patterns: String*): TokenMatcher = ${ tokenMatcherImpl('patterns) }
 
+// Macro implementation, runs inside the compiler: coverage cannot see it.
+// $COVERAGE-OFF$
 @publicInBinary private[regex] def tokenMatcherImpl(patternsExpr: Expr[Seq[String]])(using quotes: Quotes)
   : Expr[TokenMatcher] =
   import quotes.reflect.*
@@ -58,6 +60,7 @@ inline def tokenMatcher(inline patterns: String*): TokenMatcher = ${ tokenMatche
         case Right(matcher) => Expr(matcher)
     case _ =>
       report.errorAndAbort("tokenMatcher requires a literal, statically-known list of pattern strings", patternsExpr)
+// $COVERAGE-ON$
 
 /**
  * Lexer-style longest-match tokenizer over a priority-ordered list of patterns.
