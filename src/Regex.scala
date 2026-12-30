@@ -24,6 +24,8 @@ import scala.util.hashing.MurmurHash3
  */
 extension (inline sc: StringContext) inline def regex(@unused args: Any*): Regex = ${ regexInterpolatorImpl('sc) }
 
+// Macro implementation, runs inside the compiler: coverage cannot see it.
+// $COVERAGE-OFF$
 @publicInBinary private[regex] def regexInterpolatorImpl(scExpr: Expr[StringContext])(using quotes: Quotes)
   : Expr[Regex] =
   import quotes.reflect.*
@@ -41,6 +43,7 @@ extension (inline sc: StringContext) inline def regex(@unused args: Any*): Regex
           case Left(error) => throw IllegalArgumentException(s"Regex parse error: ${error.toString}")
           case Right(regex) => regex
       }
+// $COVERAGE-ON$
 
 /**
  * A symbolic regex algebra with exact language containment ("is this pattern a subset of
