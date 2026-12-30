@@ -37,7 +37,6 @@ import scala.quoted.Type
  */
 inline def tokenMatcher(inline patterns: String*): TokenMatcher = ${ tokenMatcherImpl('patterns) }
 
-// Macro implementation, runs inside the compiler: coverage cannot see it.
 // $COVERAGE-OFF$
 @publicInBinary private[regex] def tokenMatcherImpl(patternsExpr: Expr[Seq[String]])(using quotes: Quotes)
   : Expr[TokenMatcher] =
