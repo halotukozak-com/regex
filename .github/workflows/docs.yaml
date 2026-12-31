@@ -17,10 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -68,6 +65,22 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: 'out/jvm/docJar.dest/docs'
+
+  # A separate job, so that a failed deployment can be re-run on its own:
+  # re-running a single job that also uploads would leave two `github-pages`
+  # artifacts in the run, which deploy-pages rejects.
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      # The artifact listing used by deploy-pages can lag behind the upload:
+      # https://github.com/actions/deploy-pages/issues/451
+      - name: Wait for the artifact to be listed
+        run: sleep 30
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
