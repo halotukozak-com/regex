@@ -96,12 +96,22 @@ object `package` extends Module:
       def munitVersion = "1.3.5"
 
   object js extends Shared with ScalaJSModule:
+    // no Scoverage here, so the full tree checker can run (CI only: it costs compile time)
+    override def scalacOptions = Task {
+      super.scalacOptions() ++ Option.when(isCI())("-Ycheck:all")
+    }
+
     def scalaJSVersion = "1.23.0"
 
     object test extends ScalaJSTests with TestModule.Munit:
       def munitVersion = "1.3.5"
 
   object native extends Shared with ScalaNativeModule:
+    // no Scoverage here, so the full tree checker can run (CI only: it costs compile time)
+    override def scalacOptions = Task {
+      super.scalacOptions() ++ Option.when(isCI())("-Ycheck:all")
+    }
+
     def scalaNativeVersion = "0.5.14"
 
     object test extends ScalaNativeTests with TestModule.Munit:
